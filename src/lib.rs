@@ -1,6 +1,6 @@
 use byteorder::{BigEndian, LittleEndian, ReadBytesExt};
 use std::io::prelude::*;
-use std::io::BufReader;
+use std::io::Cursor;
 
 type Byte = u8;
 type Word = u16;
@@ -84,7 +84,7 @@ pub struct SidFile {
 
 impl SidFile {
     pub fn parse(data: &[u8]) -> Result<SidFile, std::io::Error> {
-        let mut reader = BufReader::new(data);
+        let mut reader = Cursor::new(data);
 
         let file_type = Self::get_file_type(&mut reader)?;
         let version = Self::get_version(&mut reader, &file_type)?;
@@ -162,7 +162,7 @@ impl SidFile {
         }
     }
 
-    fn get_file_type(reader: &mut BufReader<&[u8]>) -> Result<Type, std::io::Error> {
+    fn get_file_type<R: Read>(reader: &mut R) -> Result<Type, std::io::Error> {
         let file_type = reader.read_u32::<BigEndian>()?;
         match file_type {
             0x52534944 => Ok(Type::RSID),
@@ -174,10 +174,7 @@ impl SidFile {
         }
     }
 
-    fn get_version(
-        reader: &mut BufReader<&[u8]>,
-        file_type: &Type,
-    ) -> Result<Version, std::io::Error> {
+    fn get_version<R: Read>(reader: &mut R, file_type: &Type) -> Result<Version, std::io::Error> {
         let version = reader.read_u16::<BigEndian>()?;
         match (file_type, version) {
             (_, 0x01) => Ok(Version::V1),
@@ -191,10 +188,7 @@ impl SidFile {
         }
     }
 
-    fn get_data_offset(
-        reader: &mut BufReader<&[u8]>,
-        version: &Version,
-    ) -> Result<u16, std::io::Error> {
+    fn get_data_offset<R: Read>(reader: &mut R, version: &Version) -> Result<u16, std::io::Error> {
         let data_offset = reader.read_u16::<BigEndian>()?;
 
         match (version, data_offset) {
@@ -209,23 +203,18 @@ impl SidFile {
         }
     }
 
-    fn get_load_address(
-        reader: &mut BufReader<&[u8]>
-    ) -> Result<u16, std::io::Error> {
+    fn get_load_address<R: Read>(reader: &mut R) -> Result<u16, std::io::Error> {
         let load_address = reader.read_u16::<BigEndian>()?;
         Ok(load_address)
     }
 
     // but why?
-    fn get_real_load_address(reader: &mut BufReader<&[u8]>) -> Result<u16, std::io::Error> {
+    fn get_real_load_address<R: Read>(reader: &mut R) -> Result<u16, std::io::Error> {
         let load_address: u16 = reader.read_u16::<LittleEndian>()?;
         Ok(load_address)
     }
 
-    fn get_play_address(
-        reader: &mut BufReader<&[u8]>,
-        file_type: &Type,
-    ) -> Result<u16, std::io::Error> {
+    fn get_play_address<R: Read>(reader: &mut R, file_type: &Type) -> Result<u16, std::io::Error> {
         let play_address = reader.read_u16::<BigEndian>()?;
 
         match (file_type, play_address) {
@@ -238,10 +227,7 @@ impl SidFile {
         }
     }
 
-    fn get_init_address(
-        reader: &mut BufReader<&[u8]>,
-        file_type: &Type,
-    ) -> Result<u16, std::io::Error> {
+    fn get_init_address<R: Read>(reader: &mut R, file_type: &Type) -> Result<u16, std::io::Error> {
         let init_address = reader.read_u16::<BigEndian>()?;
 
         match (file_type, init_address) {
@@ -255,7 +241,7 @@ impl SidFile {
         }
     }
 
-    fn get_songs(reader: &mut BufReader<&[u8]>) -> Result<u16, std::io::Error> {
+    fn get_songs<R: Read>(reader: &mut R) -> Result<u16, std::io::Error> {
         let songs = reader.read_u16::<BigEndian>()?;
         match songs {
             0x0001..=0x0100 => Ok(songs),
@@ -266,7 +252,7 @@ impl SidFile {
         }
     }
 
-    fn get_start_song(reader: &mut BufReader<&[u8]>, songs: u16) -> Result<u16, std::io::Error> {
+    fn get_start_song<R: Read>(reader: &mut R, songs: u16) -> Result<u16, std::io::Error> {
         let start_song = reader.read_u16::<BigEndian>()?;
         if start_song <= songs {
             Ok(start_song)
@@ -278,7 +264,7 @@ impl SidFile {
         }
     }
 
-    fn get_speed(reader: &mut BufReader<&[u8]>, file_type: &Type) -> Result<u32, std::io::Error> {
+    fn get_speed<R: Read>(reader: &mut R, file_type: &Type) -> Result<u32, std::io::Error> {
         let speed = reader.read_u32::<BigEndian>()?;
         match (file_type, speed) {
             (Type::RSID, 0x00000000) => Ok(speed),
@@ -290,7 +276,7 @@ impl SidFile {
         }
     }
 
-    fn get_name(reader: &mut BufReader<&[u8]>) -> Result<String, std::io::Error> {
+    fn get_name<R: Read>(reader: &mut R) -> Result<String, std::io::Error> {
         let mut name = [0u8; 32];
         reader.read_exact(&mut name)?;
         let str = String::from_utf8_lossy(&name)
@@ -301,7 +287,7 @@ impl SidFile {
         Ok(str)
     }
 
-    fn get_author(reader: &mut BufReader<&[u8]>) -> Result<String, std::io::Error> {
+    fn get_author<R: Read>(reader: &mut R) -> Result<String, std::io::Error> {
         let mut author = [0u8; 32];
         reader.read_exact(&mut author)?;
         let str = String::from_utf8_lossy(&author)
@@ -312,7 +298,7 @@ impl SidFile {
         Ok(str)
     }
 
-    fn get_released(reader: &mut BufReader<&[u8]>) -> Result<String, std::io::Error> {
+    fn get_released<R: Read>(reader: &mut R) -> Result<String, std::io::Error> {
         let mut released = [0u8; 32];
         reader.read_exact(&mut released)?;
         let str = String::from_utf8_lossy(&released)
@@ -323,7 +309,7 @@ impl SidFile {
         Ok(str)
     }
 
-    fn get_flags(reader: &mut BufReader<&[u8]>) -> Result<Flags, std::io::Error> {
+    fn get_flags<R: Read>(reader: &mut R) -> Result<Flags, std::io::Error> {
         let flags = reader.read_u16::<BigEndian>()?;
         let mut bits: Vec<bool> = vec![false];
         for n in 0..16 {
@@ -367,7 +353,7 @@ impl SidFile {
         })
     }
 
-    fn get_sid_model(bit0: bool, bit1: bool) -> ChipModel {
+    const fn get_sid_model(bit0: bool, bit1: bool) -> ChipModel {
         match (bit0, bit1) {
             (false, false) => ChipModel::Unknown,
             (false, true) => ChipModel::MOS6581,
@@ -376,22 +362,22 @@ impl SidFile {
         }
     }
 
-    fn get_start_page(reader: &mut BufReader<&[u8]>) -> Result<u8, std::io::Error> {
+    fn get_start_page<R: Read>(reader: &mut R) -> Result<u8, std::io::Error> {
         let start_page = reader.read_u8()?;
         Ok(start_page)
     }
 
-    fn get_page_length(reader: &mut BufReader<&[u8]>) -> Result<u8, std::io::Error> {
+    fn get_page_length<R: Read>(reader: &mut R) -> Result<u8, std::io::Error> {
         let page_length = reader.read_u8()?;
         Ok(page_length)
     }
 
-    fn get_sid_address(reader: &mut BufReader<&[u8]>) -> Result<u8, std::io::Error> {
+    fn get_sid_address<R: Read>(reader: &mut R) -> Result<u8, std::io::Error> {
         let sid_address = reader.read_u8()?;
         Ok(sid_address)
     }
 
-    fn get_data(reader: &mut BufReader<&[u8]>) -> Result<Vec<u8>, std::io::Error> {
+    fn get_data<R: Read>(reader: &mut R) -> Result<Vec<u8>, std::io::Error> {
         let mut data = vec![];
         _ = reader.read_to_end(&mut data);
         Ok(data)
